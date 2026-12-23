@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace EugeneErg\Migrations;
 
 use DateTimeImmutable;
-use EugeneErg\Preparer\Database\Connection;
+use EugeneErg\PreparerPdo\Connection;
 use EugeneErg\Preparer\Ddl\CreateTable;
 use EugeneErg\Preparer\Query\InsertQuery;
 use EugeneErg\Preparer\Query\SelectQuery;

@@ -12,7 +12,7 @@ PHP 8.3+, no framework.
 
 ```php
 use EugeneErg\Migrations\Migration;
-use EugeneErg\Preparer\Database\Connection;
+use EugeneErg\PreparerPdo\Connection;
 use EugeneErg\Preparer\Ddl\{AlterTable, CreateTable};
 use EugeneErg\Preparer\Schema\Column;
 use EugeneErg\Preparer\Source\Table;
@@ -68,8 +68,7 @@ The database keeps what is done in the table `applied_migrations`; the last argu
 Sometimes nobody knows what is left of a step:
 
 - the process has died in the middle of it;
-- an index made `concurrently` has failed, and PostgreSQL has kept a broken one: drop it;
-- a step of MySQL was of several statements, as to rename a column and to change its type at once.
+- a step of MySQL was of several statements, as to empty two tables by one `TruncateTable`, and has failed.
 
 The next `migrate()` does nothing then and throws `MigrationInterrupted`, which names the step. Look into the database and tell it:
 

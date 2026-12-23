@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace EugeneErg\Migrations;
 
 use Closure;
-use EugeneErg\Preparer\Database\Connection;
+use EugeneErg\PreparerPdo\Connection;
 use EugeneErg\Preparer\Query\Statement;
 
 /** One change of the database, done once. */

@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace EugeneErg\Migrations;
 
 use Closure;
-use EugeneErg\Preparer\Database\Connection;
+use EugeneErg\PreparerPdo\Connection;
+use EugeneErg\Preparer\Ddl\CreateIndex;
 use EugeneErg\Preparer\Query\Statement;
 use LogicException;
 use Psr\Clock\ClockInterface;
@@ -18,12 +19,12 @@ use Throwable;
  */
 final readonly class Execution
 {
-    public function __construct(private Connection $connection, private Dialect $dialect, private History $history, private ClockInterface $clock) {}
+    public function __construct(private Connection $connection, private History $history, private ClockInterface $clock) {}
 
     /** @param list<Closure(Connection): void|Statement> $steps all the steps of the migration, those done too */
     public function run(Progress $progress, array $steps): void
     {
-        if ($progress->steps === 0 && $this->dialect->isWhole($steps)) {
+        if ($progress->steps === 0 && $this->isWhole($steps)) {
             $this->connection->transaction(function () use ($progress, $steps): void {
                 foreach ($steps as $step) {
                     $this->do($step);
@@ -40,7 +41,7 @@ final readonly class Execution
         foreach (\array_slice($steps, $progress->steps, preserve_keys: true) as $done => $step) {
             $this->history->save(new Progress($progress->name, $done, begun: true));
 
-            if ($step instanceof Statement && !$this->dialect->isUndoable($step)) {
+            if ($step instanceof Statement && !$this->connection->isTransactional($step)) {
                 $this->alone($step, $progress->name, $done);
             } else {
                 $this->undoable($step, $progress->name, $done);
@@ -48,6 +49,25 @@ final readonly class Execution
         }
 
         $this->finish($progress->name, $steps);
+    }
+
+    /**
+     * Whether all the steps may be one transaction, so that a failure undoes the migration whole. MySQL ends a transaction
+     * when a closure changes the structure against the rule, and then it has to be known which step it was.
+     *
+     * @param list<Closure(Connection): void|Statement> $steps
+     */
+    private function isWhole(array $steps): bool
+    {
+        $isPostgreSql = $this->connection->family() === 'postgres';
+
+        foreach ($steps as $step) {
+            if (!($step instanceof Closure ? $isPostgreSql : $this->connection->isTransactional($step))) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /** @param Closure(Connection): void|Statement $step */
@@ -65,14 +85,13 @@ final readonly class Execution
     /** @throws Throwable */
     private function alone(Statement $step, string $name, int $done): void
     {
-        $mayBeThere = false;
+        $isAtomic = true;
 
         try {
-            $compiled = $this->connection->compile($step);
-            $mayBeThere = \count($compiled->statements()) > 1 || $this->dialect->leavesTraces($step);
-            $this->connection->execute($compiled);
+            $isAtomic = $step instanceof CreateIndex || $this->connection->isAtomic($step); // a broken index is dropped by Preparer itself, while the connection is there
+            $this->connection->execute($step);
         } catch (Throwable $exception) {
-            if (!$mayBeThere) { // else a person has to look
+            if ($isAtomic) { // else a part of it may be there, and a person has to look
                 $this->history->save(new Progress($name, $done));
             }
 

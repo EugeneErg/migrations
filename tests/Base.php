@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace EugeneErg\Migrations\Tests;
 
-use EugeneErg\Preparer\Database\Connection;
+use EugeneErg\PreparerPdo\Connection;
 use PDO;
 
 /** The database of the tests. */

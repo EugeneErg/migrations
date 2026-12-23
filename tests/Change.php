@@ -6,7 +6,7 @@ namespace EugeneErg\Migrations\Tests;
 
 use Closure;
 use EugeneErg\Migrations\Migration;
-use EugeneErg\Preparer\Database\Connection;
+use EugeneErg\PreparerPdo\Connection;
 use EugeneErg\Preparer\Query\Statement;
 use Override;
 

@@ -12,7 +12,8 @@
     ],
     "require": {
         "php": "^8.3",
-        "eugeneerg/preparer": "^0.95",
+        "eugeneerg/preparer": "^0.102",
+        "eugeneerg/preparer-pdo": "^0.1",
         "psr/clock": "^1.0"
     },
     "require-dev": {

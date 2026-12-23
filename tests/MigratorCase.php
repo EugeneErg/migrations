@@ -19,7 +19,7 @@ use InvalidArgumentException;
 use LogicException;
 use Override;
 use PHPUnit\Framework\TestCase;
-use EugeneErg\Preparer\Database\QueryException;
+use EugeneErg\Preparer\Exception\QueryException;
 
 abstract class MigratorCase extends TestCase
 {
@@ -138,6 +138,23 @@ abstract class MigratorCase extends TestCase
 
         $this->expectException(QueryException::class); // the index is there
         $this->base->connection->execute(Books::add('Dune'));
+    }
+
+    final public function testAnIndexThatFailsLeavesNothing(): void
+    {
+        $books = new Change('books', Books::create(), Books::add('Dune'), Books::add('Dune'), Books::index());
+
+        for ($times = 0; $times < 2; ++$times) {
+            try {
+                $this->migrator($books)->migrate();
+                self::fail('It is done.');
+            } catch (QueryException) {
+                self::assertEquals([new Status('books', State::Waiting, 3, null)], $this->migrator($books)->status());
+            }
+        }
+
+        $this->base->pdo->exec('DELETE FROM books WHERE id = 1');
+        self::assertSame(['books'], $this->migrator($books)->migrate());
     }
 
     final public function testAStepThatIsNoSqlIsNotInDoubt(): void

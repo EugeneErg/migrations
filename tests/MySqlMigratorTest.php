@@ -10,10 +10,9 @@ use EugeneErg\Migrations\State;
 use EugeneErg\Migrations\Status;
 use DateTimeImmutable;
 use DomainException;
-use EugeneErg\Preparer\Database\QueryException;
-use EugeneErg\Preparer\Ddl\AlterTable;
-use EugeneErg\Preparer\Schema\Column;
-use EugeneErg\Preparer\Schema\ColumnType;
+use EugeneErg\Preparer\Exception\QueryException;
+use EugeneErg\Preparer\Ddl\TruncateTable;
+use EugeneErg\Preparer\Source\Table;
 use LogicException;
 use Psr\Clock\ClockInterface;
 use Override;
@@ -74,22 +73,10 @@ final class MySqlMigratorTest extends MigratorCase
         self::assertSame(['Dune'], $this->base->values('SELECT title FROM books'));
     }
 
-    public function testAnIndexThatFailsLeavesNothing(): void
-    {
-        $books = new Change('books', Books::create(), Books::add('Dune'), Books::add('Dune'), Books::index());
-
-        try {
-            $this->migrator($books)->migrate();
-            self::fail('It is done.');
-        } catch (QueryException) {
-            self::assertEquals([new Status('books', State::Waiting, 3, null)], $this->migrator($books)->status());
-        }
-    }
-
-    /** To rename a column and to change it are two statements there, and the first of them may be done. */
+    /** Two tables are emptied there by two statements, and the first of them is done. */
     public function testAStepOfSeveralStatementsIsLeftToAPerson(): void
     {
-        $books = new Change('books', Books::create(), Books::add('Dune'), new AlterTable(Books::table(), ['title' => Column::rename('id')->type(ColumnType::varchar(50))]));
+        $books = new Change('books', Books::create(), Books::add('Dune'), new TruncateTable([Books::table(), new Table('nothing')]));
 
         try {
             $this->migrator($books)->migrate();
@@ -97,6 +84,8 @@ final class MySqlMigratorTest extends MigratorCase
         } catch (QueryException) {
             self::assertSame(['books' => State::Interrupted], $this->states($books));
         }
+
+        self::assertSame([], $this->base->values('SELECT title FROM books'));
     }
 
     public function testAClosureMustNotChangeTheStructure(): void
