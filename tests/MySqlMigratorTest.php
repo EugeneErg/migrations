@@ -10,7 +10,9 @@ use EugeneErg\Migrations\State;
 use EugeneErg\Migrations\Status;
 use DateTimeImmutable;
 use DomainException;
+use EugeneErg\Preparer\Exception\PlacementException;
 use EugeneErg\Preparer\Exception\QueryException;
+use EugeneErg\Preparer\Ddl\RawDdl;
 use EugeneErg\Preparer\Ddl\TruncateTable;
 use EugeneErg\Preparer\Source\Table;
 use LogicException;
@@ -86,6 +88,18 @@ final class MySqlMigratorTest extends MigratorCase
         }
 
         self::assertSame([], $this->base->values('SELECT title FROM books'));
+    }
+
+    public function testAStepWrittenForAnotherDatabaseIsNotInDoubt(): void
+    {
+        $books = new Change('books', Books::create(), new RawDdl('VACUUM', 'postgres'));
+
+        try {
+            $this->migrator($books)->migrate();
+            self::fail('It is done.');
+        } catch (PlacementException) {
+            self::assertEquals([new Status('books', State::Waiting, 1, null)], $this->migrator($books)->status());
+        }
     }
 
     public function testAClosureMustNotChangeTheStructure(): void
