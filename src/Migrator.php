@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace EugeneErg\Migrations;
 
 use Closure;
+use EugeneErg\Preparer\Compiler\CompiledQuery;
 use EugeneErg\Preparer\Database\Connection;
 use InvalidArgumentException;
 use LogicException;
@@ -56,7 +57,7 @@ final readonly class Migrator
      */
     public function migrate(?Closure $told = null): array
     {
-        return $this->alone(function (Database $database) use ($told): array {
+        return $this->alone(function (Dialect $dialect) use ($told): array {
             $known = $this->history->all();
 
             foreach ($known as $progress) {
@@ -65,7 +66,7 @@ final readonly class Migrator
                 }
             }
 
-            $execution = $database->execution($this->history, $this->clock);
+            $execution = new Execution($this->connection, $dialect, $this->history, $this->clock);
             $names = [];
 
             foreach ($this->migrations as $name => $migration) {
@@ -154,7 +155,7 @@ final readonly class Migrator
     /**
      * @template T
      *
-     * @param Closure(Database): T $work
+     * @param Closure(Dialect): T $work
      *
      * @return T
      */
@@ -164,12 +165,13 @@ final readonly class Migrator
             throw new LogicException('A migration begins its transactions by itself: end the one that is open.');
         }
 
-        $database = new Database($this->connection);
+        $version = $this->connection->fetchValue(new CompiledQuery('SELECT version()'));
+        $dialect = \is_string($version) && str_starts_with($version, 'PostgreSQL') ? new PostgreSql() : new MySql();
 
-        return $database->alone(function () use ($work, $database): mixed {
+        return (new Lock($this->connection, $dialect))->hold(function () use ($work, $dialect): mixed {
             $this->history->create();
 
-            return $work($database);
+            return $work($dialect);
         });
     }
 }

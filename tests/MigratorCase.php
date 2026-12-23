@@ -10,7 +10,11 @@ use EugeneErg\Migrations\Migrator;
 use EugeneErg\Migrations\State;
 use EugeneErg\Migrations\Status;
 use EugeneErg\Preparer\Ddl\AlterTable;
+use EugeneErg\Preparer\Ddl\CreateIndex;
+use EugeneErg\Preparer\Exception\PlacementException;
 use EugeneErg\Preparer\Schema\Column;
+use EugeneErg\Preparer\Schema\ColumnType;
+use EugeneErg\Preparer\Source\Table;
 use InvalidArgumentException;
 use LogicException;
 use Override;
@@ -35,7 +39,7 @@ abstract class MigratorCase extends TestCase
     final public function testEachIsDoneOnceInTheOrderOfTheList(): void
     {
         $first = new Change('books', Books::create(), Books::add('Dune'));
-        $second = new Change('years', (new AlterTable(Books::table()))->addColumn('year', Column::integer()->nullable()), static function ($connection): void {
+        $second = new Change('years', new AlterTable(Books::table(), ['year' => Column::integer()->nullable()]), static function ($connection): void {
             $connection->execute(Books::add('Emma'));
         });
         self::assertSame(['books' => State::Waiting], $this->states($first));
@@ -90,7 +94,7 @@ abstract class MigratorCase extends TestCase
 
     final public function testAWrongChangeOfTheStructureIsBegunAgain(): void
     {
-        $wrong = (new AlterTable(Books::table()))->dropColumn('nothing');
+        $wrong = new AlterTable(Books::table(), ['nothing' => Column::drop()]);
 
         for ($times = 0; $times < 2; ++$times) {
             try {
@@ -101,8 +105,51 @@ abstract class MigratorCase extends TestCase
             }
         }
 
-        $right = (new AlterTable(Books::table()))->dropColumn('title');
+        $right = new AlterTable(Books::table(), ['title' => Column::drop()]);
         self::assertSame(['books'], $this->migrator(new Change('books', Books::create(), $right))->migrate());
+    }
+
+    final public function testChangesOfColumns(): void
+    {
+        $this->migrator(new Change('books', Books::create(), Books::add('Dune')), new Change('columns', new AlterTable(Books::table(), [
+            'title' => Column::rename('name')->type(ColumnType::varchar(50)),
+            'year' => Column::integer()->default(1965),
+        ]), new AlterTable(new Table('books'), ['year' => Column::keep()->nullable()])))->migrate();
+
+        self::assertSame(['Dune'], $this->base->values('SELECT name FROM books'));
+        $columns = $this->base->connection->schema()->table('books')?->getColumns() ?? [];
+        self::assertSame(['id', 'name', 'year'], array_keys($columns));
+        self::assertSame(50, ($columns['name'] ?? null)?->type->length);
+        self::assertTrue(($columns['year'] ?? null)?->nullable);
+    }
+
+    final public function testAnIndexMadeWithoutStoppingOthers(): void
+    {
+        $steps = [Books::create(), Books::add('Dune'), Books::index()];
+        self::assertSame(['books'], $this->migrator(new Change('books', ...$steps))->migrate());
+        self::assertSame(['books' => State::Done], $this->states(new Change('books', ...$steps)));
+
+        try {
+            $this->migrator(new Change('books', ...$steps), new Change('fails', Books::add('Emma'), static fn() => throw new DomainException(), Books::index()))->migrate();
+            self::fail('It is done.');
+        } catch (DomainException) {
+            self::assertSame(1, $this->migrator(new Change('fails'))->status()[0]->steps ?? null, 'the first step is not repeated');
+        }
+
+        $this->expectException(QueryException::class); // the index is there
+        $this->base->connection->execute(Books::add('Dune'));
+    }
+
+    final public function testAStepThatIsNoSqlIsNotInDoubt(): void
+    {
+        $index = new CreateIndex('books_title', Books::table(), [Books::table()->getString('title')], concurrently: true); // the column is of another object
+
+        try {
+            $this->migrator(new Change('books', Books::create(), $index))->migrate();
+            self::fail('It is done.');
+        } catch (PlacementException) {
+            self::assertEquals([new Status('books', State::Waiting, 1, null)], $this->migrator(new Change('books'))->status());
+        }
     }
 
     final public function testADatabaseMadeBefore(): void

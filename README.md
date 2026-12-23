@@ -33,7 +33,7 @@ final readonly class CreateBooks implements Migration
 
         return [
             new CreateTable($books),
-            (new AlterTable($books))->addColumn('year', Column::integer()->nullable()),
+            new AlterTable($books, ['year' => Column::integer()->nullable()]),
             static function (Connection $database): void {
                 // a change of data one statement is not enough for
             },
@@ -61,11 +61,17 @@ The database keeps what is done in the table `applied_migrations`; the last argu
 
 ## When a migration fails
 
-**PostgreSQL** undoes the whole migration.
+**PostgreSQL** undoes the whole migration. A few statements it does only outside of a transaction: `CreateIndex` with `concurrently: true`, `CreateDatabase`, `DropDatabase`. A migration with one of them is done step by step, as in MySQL.
 
 **MySQL** cannot undo a change of the structure. So the steps are written down one by one, and the next `migrate()` goes on from the step that failed: mend it and run again. The steps before it are not repeated, so do not change those.
 
-If the process dies in the middle of a step, nobody knows whether MySQL has done it. The next `migrate()` does nothing and throws `MigrationInterrupted`, which names the step. Look into the database and tell it:
+Sometimes nobody knows what is left of a step:
+
+- the process has died in the middle of it;
+- an index made `concurrently` has failed, and PostgreSQL has kept a broken one: drop it;
+- a step of MySQL was of several statements, as to rename a column and to change its type at once.
+
+The next `migrate()` does nothing then and throws `MigrationInterrupted`, which names the step. Look into the database and tell it:
 
 ```php
 $migrator->settle('create books', done: true);    // it is done: go on from the next one

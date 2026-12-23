@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace EugeneErg\Migrations\Tests;
 
+use EugeneErg\Preparer\Ddl\CreateIndex;
 use EugeneErg\Preparer\Ddl\CreateTable;
 use EugeneErg\Preparer\Query\InsertQuery;
 use EugeneErg\Preparer\Schema\Column;
@@ -19,6 +20,14 @@ final class Books
     public static function create(): CreateTable
     {
         return new CreateTable(self::table());
+    }
+
+    /** Unique, and made without stopping those who write to the table. */
+    public static function index(): CreateIndex
+    {
+        $books = self::table();
+
+        return new CreateIndex('books_title', $books, [$books->getString('title')], unique: true, concurrently: true);
     }
 
     public static function add(string $title): InsertQuery
