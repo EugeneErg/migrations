@@ -8,7 +8,7 @@ use DateTimeImmutable;
 use EugeneErg\PreparerPdo\Connection;
 use EugeneErg\Preparer\Ddl\CreateTable;
 use EugeneErg\Preparer\Query\InsertQuery;
-use EugeneErg\Preparer\Query\SelectQuery;
+use EugeneErg\Preparer\Source\Rows;
 use EugeneErg\Preparer\Schema\Column;
 use EugeneErg\Preparer\Source\Table;
 use LogicException;
@@ -49,7 +49,7 @@ final readonly class History
         $table = $this->table;
 
         /** @var list<array{name: string, steps: int, begun: bool, done_at: null|DateTimeImmutable}> $rows by the types of the columns */
-        $rows = $this->connection->fetchAll((new SelectQuery())
+        $rows = $this->connection->fetchAll((new Rows())
             ->from($table)
             ->orderBy($table->getDateTime('done_at'))
             ->orderBy($table->getString('name'))
