@@ -7,7 +7,6 @@ namespace EugeneErg\Migrations;
 use DateTimeImmutable;
 use EugeneErg\PreparerPdo\Connection;
 use EugeneErg\Preparer\Ddl\CreateTable;
-use EugeneErg\Preparer\Query\InsertQuery;
 use EugeneErg\Preparer\Source\Rows;
 use EugeneErg\Preparer\Schema\Column;
 use EugeneErg\Preparer\Source\Table;
@@ -66,7 +65,7 @@ final readonly class History
     public function save(Progress $progress): void
     {
         $values = ['steps' => $progress->steps, 'begun' => $progress->begun, 'done_at' => $progress->doneAt];
-        $this->connection->execute((new InsertQuery($this->table))->set(['name' => $progress->name, ...$values])->onConflictUpdate(['name'], $values));
+        $this->connection->execute((new Rows())->insert($this->table, ['name' => $progress->name, ...$values])->onConflictUpdate(['name'], $values));
     }
 
     private function exists(): bool

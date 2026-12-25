@@ -8,6 +8,7 @@ use EugeneErg\Preparer\Ddl\CreateIndex;
 use EugeneErg\Preparer\Ddl\CreateTable;
 use EugeneErg\Preparer\Query\InsertQuery;
 use EugeneErg\Preparer\Schema\Column;
+use EugeneErg\Preparer\Source\Rows;
 use EugeneErg\Preparer\Source\Table;
 
 final class Books
@@ -32,6 +33,6 @@ final class Books
 
     public static function add(string $title): InsertQuery
     {
-        return (new InsertQuery(self::table()))->set(['title' => $title]);
+        return (new Rows())->insert(self::table(), ['title' => $title]);
     }
 }
