@@ -11,10 +11,15 @@ use EugeneErg\Migrations\State;
 use EugeneErg\Migrations\Status;
 use EugeneErg\Preparer\Ddl\AlterTable;
 use EugeneErg\Preparer\Ddl\CreateIndex;
+use EugeneErg\Preparer\Ddl\CreateSequence;
+use EugeneErg\Preparer\Ddl\CreateTable;
 use EugeneErg\Preparer\Exception\PlacementException;
+use EugeneErg\Preparer\Range;
 use EugeneErg\Preparer\Schema\Column;
 use EugeneErg\Preparer\Schema\ColumnType;
+use EugeneErg\Preparer\Schema\Sequence;
 use EugeneErg\Preparer\Source\Table;
+use EugeneErg\Preparer\Type\StringType;
 use InvalidArgumentException;
 use LogicException;
 use Override;
@@ -107,6 +112,38 @@ abstract class MigratorCase extends TestCase
 
         $right = new AlterTable(Books::table(), ['title' => Column::drop()]);
         self::assertSame(['books'], $this->migrator(new Change('books', Books::create(), $right))->migrate());
+    }
+
+    final public function testAChangeOfTypeThatFailsIsBegunAgain(): void
+    {
+        $years = new AlterTable(Books::table(), ['title' => Column::integer()->change(using: static fn(StringType $title) => $title->toInteger())]);
+        $books = new Change('books', Books::create(), Books::add('Dune'), $years);
+
+        for ($times = 0; $times < 2; ++$times) {
+            try {
+                $this->migrator($books)->migrate();
+                self::fail('It is done.');
+            } catch (QueryException) {
+                self::assertSame(['books' => State::Waiting], $this->states($books), 'not interrupted: nothing of it is there');
+            }
+        }
+    }
+
+    final public function testWhatTheStructureHasBesidesColumns(): void
+    {
+        $days = static fn(): Table => (new Table('days', columns: ['day' => Column::date()->primaryKey()]))
+            ->partitionByRange('day', ['y2025' => Range::of('2025-01-01', '2026-01-01')]);
+        $numbers = new Sequence('numbers', start: 5);
+
+        $this->migrator(
+            new Change('made', new CreateSequence($numbers), new CreateTable($days())),
+            new Change('changed', new AlterTable($days(), ['day' => Column::keep()->comment('Of work')], partitions: ['y2026' => Range::of('2026-01-01', '2027-01-01')])),
+        )->migrate();
+
+        $schema = $this->base->connection->schema();
+        self::assertSame(['numbers'], array_map(static fn(Sequence $sequence): string => $sequence->name, $schema->sequences()));
+        self::assertSame(['y2025', 'y2026'], array_keys($schema->table('days')?->getPartitioning()->parts ?? []));
+        self::assertSame('Of work', ($schema->table('days')?->getColumns()['day'] ?? null)?->comment);
     }
 
     final public function testChangesOfColumns(): void
