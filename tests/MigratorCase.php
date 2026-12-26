@@ -132,7 +132,8 @@ abstract class MigratorCase extends TestCase
     final public function testWhatTheStructureHasBesidesColumns(): void
     {
         $days = static fn(): Table => (new Table('days', columns: ['day' => Column::date()->primaryKey()]))
-            ->partitionByRange('day', ['y2025' => Range::of('2025-01-01', '2026-01-01')]);
+            ->partitionByRange('day', ['y2025' => Range::of('2025-01-01', '2026-01-01')])
+        ;
         $numbers = new Sequence('numbers', start: 5);
 
         $this->migrator(
