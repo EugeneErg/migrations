@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace EugeneErg\Migrations;
 
 use Closure;
+use EugeneErg\Preparer\Schema\NamedLock;
 use EugeneErg\PreparerPdo\Connection;
 use InvalidArgumentException;
 use LogicException;
@@ -152,6 +153,9 @@ final readonly class Migrator
     }
 
     /**
+     * Two servers may begin at the same moment: the second waits until the first one ends. The lock goes with the
+     * connection, so a dead process holds nobody.
+     *
      * @template T
      *
      * @param Closure(): T $work
@@ -164,7 +168,7 @@ final readonly class Migrator
             throw new LogicException('A migration begins its transactions by itself: end the one that is open.');
         }
 
-        return (new Lock($this->connection))->hold(function () use ($work): mixed {
+        return $this->connection->withLock(new NamedLock('migrations'), function () use ($work): mixed { // @phpstan-ignore missingType.checkedException (it waits as long as it takes)
             $this->history->create();
 
             return $work();
